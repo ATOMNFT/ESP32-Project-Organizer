@@ -5,6 +5,20 @@ notes, reference photos, and password sign-in on your server. There is one local
 workspace. Projects and JPEG previews share a SQLite database in the Docker
 volume `esp32-project-organizer_organizer-data`. The app starts empty.
 
+## Screenshots
+
+<table>
+  <thead>
+    <tr><th>Sign in</th><th>Project dashboard</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><a href="docs/screenshots/sign-in.webp"><img src="docs/screenshots/sign-in.webp" width="380" height="175" alt="ESP32 Project Organizer sign-in screen"></a></td>
+      <td><a href="docs/screenshots/dashboard.webp"><img src="docs/screenshots/dashboard.webp" width="380" height="175" alt="ESP32 Project Organizer dashboard showing a sample project"></a></td>
+    </tr>
+  </tbody>
+</table>
+
 ## Install with Docker Compose
 
 This package uses `docker-compose.yml` with the `docker compose` command.
