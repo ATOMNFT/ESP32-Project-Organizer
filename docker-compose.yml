@@ -1,0 +1,28 @@
+name: esp32-project-organizer
+services:
+  app:
+    build: .
+    network_mode: bridge
+    image: esp32-project-organizer:0.1.1
+    init: true
+    restart: unless-stopped
+    environment:
+      APP_ORIGIN: ${APP_ORIGIN:-http://127.0.0.1:8086}
+    ports:
+      - "${BIND_IP:-127.0.0.1}:${HOST_PORT:-8086}:8086"
+    volumes:
+      - organizer-data:/data
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8086/healthz').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  organizer-data:
