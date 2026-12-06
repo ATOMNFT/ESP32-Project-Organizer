@@ -12,6 +12,7 @@ if (!['http:', 'https:'].includes(origin.protocol) || origin.pathname !== '/' ||
 const port = Number(process.env.PORT || 8086);
 const sessionAge = 7 * 24 * 60 * 60;
 const cookieName = 'esp32_workbench_session';
+const localUser = { name: 'Maker' };
 const cookieOptions = { httpOnly: true, sameSite: 'strict', secure: origin.protocol === 'https:', path: '/' };
 const db = openDatabase();
 const app = express();
@@ -79,11 +80,11 @@ api.use((req, res, next) => {
 });
 api.get('/session', (req, res) => {
   const initialized = Boolean(db.prepare('SELECT 1 FROM settings WHERE key=?').get('password'));
-  res.json({ user: currentSession(req) ? { name: 'M-Base' } : null, initialized });
+  res.json({ user: currentSession(req) ? localUser : null, initialized });
 });
 api.post('/session', parseLogin, (req, res) => {
   const saved = db.prepare('SELECT value FROM settings WHERE key=?').get('password');
-  if (!saved) return problem(res, 503, 'Set the local password on M-Base before signing in.');
+  if (!saved) return problem(res, 503, 'Set the local password on the Docker host before signing in.');
   const now = Date.now();
   if (loginFailures.until <= now) {
     loginFailures.count = 0;
@@ -105,7 +106,7 @@ api.post('/session', parseLogin, (req, res) => {
   db.prepare('DELETE FROM sessions WHERE expires_at<=?').run(now);
   const token = randomBytes(32).toString('hex');
   db.prepare('INSERT INTO sessions (token_hash,expires_at) VALUES (?,?)').run(digest(token), now + sessionAge * 1000);
-  res.cookie(cookieName, token, { ...cookieOptions, maxAge: sessionAge * 1000 }).json({ user: { name: 'M-Base' } });
+  res.cookie(cookieName, token, { ...cookieOptions, maxAge: sessionAge * 1000 }).json({ user: localUser });
 });
 api.delete('/session', (req, res) => {
   const hash = currentSession(req);

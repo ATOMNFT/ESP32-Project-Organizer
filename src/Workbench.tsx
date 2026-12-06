@@ -228,7 +228,12 @@ export default function Workbench() {
                   {busy ? 'Signing in…' : 'Sign in'}
                 </button>
               </form>
-            ) : <p>Set the local password on M-Base before signing in. See the setup instructions.</p>}
+            ) : (
+              <p>
+                Set the local password on your Docker host before signing in.
+                See the setup instructions.
+              </p>
+            )}
           </div>
           <div className="board-art" aria-label="Decorative circuit board">
             <div className="chip">
@@ -271,7 +276,7 @@ export default function Workbench() {
                   maxLength={100}
                   value={draft.name}
                   onChange={e => setDraft({ ...draft, name: e.target.value })}
-                  placeholder="e.g. M-Base Server Monitor"
+                  placeholder="e.g. ESP32 Weather Station"
                 />
               </label>
               <label>
