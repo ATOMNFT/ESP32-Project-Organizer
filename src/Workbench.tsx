@@ -10,6 +10,8 @@ import {
   CircuitBoard,
 } from 'lucide-react';
 import ReferencePhotos from './ReferencePhotos';
+import PinMap, { hasPinAssignment, isCompletePin } from './PinMap';
+import type { PinMapRow } from './PinMap';
 import './workbench.css';
 import './reference-photos.css';
 
@@ -20,6 +22,7 @@ type Project = {
   firmware: string;
   status: string;
   pins: string;
+  pinMap: PinMapRow[];
   notes: string;
   updated: string;
 };
@@ -30,6 +33,7 @@ const blank = (): Project => ({
   firmware: 'v0.1.0',
   status: 'Planning',
   pins: '',
+  pinMap: [],
   notes: '',
   updated: '',
 });
@@ -107,13 +111,19 @@ export default function Workbench() {
       setFailure('Project name is required.');
       return;
     }
+    const pinMap = draft.pinMap.filter(hasPinAssignment);
+    if (!pinMap.every(isCompletePin)) {
+      setFailure('Each pin map row needs a whole GPIO number from 0 to 63 and a signal name.');
+      return;
+    }
     setBusy(true);
     setFailure('');
     try {
       const existing = items.some(p => p.id === draft.id);
+      const project = { ...draft, pinMap };
       const { data } = await (existing
-        ? api.put<Project>('/api/projects/' + draft.id, draft)
-        : api.post<Project>('/api/projects', draft));
+        ? api.put<Project>('/api/projects/' + draft.id, project)
+        : api.post<Project>('/api/projects', project));
       setItems(old => [data, ...old.filter(p => p.id !== data.id)]);
       setDraft(null);
       setMessage('Project saved.');
@@ -313,6 +323,8 @@ export default function Workbench() {
                   placeholder="v0.1.0"
                 />
               </label>
+              <PinMap key={draft.id} rows={draft.pinMap} disabled={busy || deleting}
+                onChange={pinMap => setDraft({ ...draft, pinMap })} />
               <label>
                 GPIO assignments
                 <textarea
@@ -325,8 +337,7 @@ export default function Workbench() {
                   }
                 />
                 <small>
-                  One assignment per line. Include signal names and active
-                  levels.
+                  Free-form wiring notes, including signal names and active levels.
                 </small>
               </label>
               <label>

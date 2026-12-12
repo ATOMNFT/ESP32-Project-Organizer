@@ -27,7 +27,8 @@ export function openDatabase() {
       status TEXT NOT NULL,
       pins TEXT NOT NULL,
       notes TEXT NOT NULL,
-      updated TEXT NOT NULL
+      updated TEXT NOT NULL,
+      pin_map TEXT NOT NULL DEFAULT '[]'
     ) STRICT;
     CREATE TABLE IF NOT EXISTS photos (
       project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
@@ -37,5 +38,19 @@ export function openDatabase() {
       PRIMARY KEY (project_id, id)
     ) STRICT;
   `);
+  const pinMapColumn = db.prepare("SELECT 1 FROM pragma_table_info('projects') WHERE name='pin_map'");
+  if (!pinMapColumn.get()) {
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      if (!pinMapColumn.get()) {
+        db.exec("ALTER TABLE projects ADD COLUMN pin_map TEXT NOT NULL DEFAULT '[]'");
+      }
+      db.exec('COMMIT');
+    } catch (error) {
+      db.exec('ROLLBACK');
+      db.close();
+      throw error;
+    }
+  }
   return db;
 }

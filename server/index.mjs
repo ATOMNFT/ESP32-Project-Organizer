@@ -21,7 +21,7 @@ const dist = fileURLToPath(new URL('../dist', import.meta.url));
 const idPattern = /^[a-zA-Z0-9-]{1,80}$/;
 const photoIdPattern = /^[a-f0-9-]{36}$/;
 const statuses = new Set(['Planning', 'In progress', 'Testing', 'Stable', 'Archived']);
-const fields = 'id, name, board, firmware, status, pins, notes, updated';
+const fields = 'id, name, board, firmware, status, pins, notes, updated, pin_map';
 
 app.disable('x-powered-by');
 app.get('/healthz', (_req, res) => {
@@ -61,10 +61,31 @@ function projectValues(body) {
     if (typeof body[field] !== 'string' || body[field].length > limit) return null;
   }
   if (!body.name.trim() || !body.board.trim()) return null;
+  let pinMap = null;
+  if (body.pinMap !== undefined) {
+    if (!Array.isArray(body.pinMap) || body.pinMap.length > 64) return null;
+    const ids = new Set();
+    const rows = [];
+    for (const row of body.pinMap) {
+      if (!row || typeof row.id !== 'string' || !idPattern.test(row.id) || ids.has(row.id) ||
+          !Number.isInteger(row.gpio) || row.gpio < 0 || row.gpio > 63 ||
+          typeof row.signal !== 'string' || !row.signal.trim() || row.signal.length > 60 ||
+          typeof row.notes !== 'string' || row.notes.length > 240 || typeof row.shared !== 'boolean') {
+        return null;
+      }
+      ids.add(row.id);
+      rows.push({ id: row.id, gpio: row.gpio, signal: row.signal.trim(), notes: row.notes, shared: row.shared });
+    }
+    pinMap = JSON.stringify(rows);
+  }
   return {
     id: body.id, name: body.name.trim(), board: body.board, firmware: body.firmware,
-    status: body.status, pins: body.pins, notes: body.notes,
+    status: body.status, pins: body.pins, notes: body.notes, pin_map: pinMap,
   };
+}
+
+function projectResponse({ pin_map, ...project }) {
+  return { ...project, pinMap: JSON.parse(pin_map) };
 }
 
 const projectById = db.prepare(`SELECT ${fields} FROM projects WHERE id=?`);
@@ -127,7 +148,7 @@ api.get('/projects', (req, res) => {
     ? db.prepare(`SELECT seq, ${fields} FROM projects ORDER BY seq DESC LIMIT 31`).all()
     : db.prepare(`SELECT seq, ${fields} FROM projects WHERE seq<? ORDER BY seq DESC LIMIT 31`).all(Number(token));
   const page = rows.slice(0, 30);
-  const items = page.map(({ seq, ...project }) => project);
+  const items = page.map(({ seq, ...project }) => projectResponse(project));
   res.json({ items, nextToken: rows.length > 30 ? String(page[29].seq) : undefined });
 });
 api.post('/projects', parseProject, (req, res) => {
@@ -135,22 +156,27 @@ api.post('/projects', parseProject, (req, res) => {
   if (!project) return problem(res, 400, 'Invalid project fields.');
   const prior = projectById.get(project.id);
   if (prior) {
-    if (Object.entries(project).every(([key, value]) => prior[key] === value)) return res.json(prior);
+    if (Object.entries(project).every(([key, value]) => value === null || prior[key] === value)) {
+      return res.json(projectResponse(prior));
+    }
     return problem(res, 409, 'A different project already uses that ID.');
   }
   const updated = new Date().toISOString();
-  db.prepare(`INSERT INTO projects (${fields}) VALUES (?,?,?,?,?,?,?,?)`)
-    .run(project.id, project.name, project.board, project.firmware, project.status, project.pins, project.notes, updated);
-  res.status(201).json({ ...project, updated });
+  project.pin_map ??= '[]';
+  db.prepare(`INSERT INTO projects (${fields}) VALUES (?,?,?,?,?,?,?,?,?)`)
+    .run(project.id, project.name, project.board, project.firmware, project.status, project.pins, project.notes, updated, project.pin_map);
+  res.status(201).json(projectResponse({ ...project, updated }));
 });
 api.put('/projects/:id', parseProject, (req, res) => {
   const project = projectValues(req.body);
   if (!project || req.params.id !== project.id) return problem(res, 400, 'Invalid project fields.');
   const updated = new Date().toISOString();
-  const result = db.prepare('UPDATE projects SET name=?, board=?, firmware=?, status=?, pins=?, notes=?, updated=? WHERE id=?')
-    .run(project.name, project.board, project.firmware, project.status, project.pins, project.notes, updated, project.id);
-  if (!result.changes) return problem(res, 404, 'Project not found.');
-  res.json({ ...project, updated });
+  const saved = db.prepare(`
+    UPDATE projects SET name=?, board=?, firmware=?, status=?, pins=?, notes=?, updated=?, pin_map=COALESCE(?, pin_map)
+    WHERE id=? RETURNING ${fields}
+  `).get(project.name, project.board, project.firmware, project.status, project.pins, project.notes, updated, project.pin_map, project.id);
+  if (!saved) return problem(res, 404, 'Project not found.');
+  res.json(projectResponse(saved));
 });
 api.delete('/projects/:id', (req, res) => {
   db.prepare('DELETE FROM projects WHERE id=?').run(req.params.id);
