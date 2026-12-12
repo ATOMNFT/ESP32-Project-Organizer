@@ -3,7 +3,7 @@ services:
   app:
     build: .
     network_mode: bridge
-    image: esp32-project-organizer:0.1.1
+    image: esp32-project-organizer:0.2.0
     init: true
     restart: unless-stopped
     environment:
